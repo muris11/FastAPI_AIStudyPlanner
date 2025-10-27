@@ -4,10 +4,25 @@ from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
 from routers.plan import router as plan_router
-from utils.logger import setup_logging
 
 load_dotenv()
-setup_logging()
+
+import logging
+logger = logging.getLogger("planner")
+if not logger.handlers:
+    logger.setLevel(logging.INFO)
+    # Untuk localhost, log ke file. Untuk Vercel, log ke stdout.
+    if os.environ.get("VERCEL", ""):
+        handler = logging.StreamHandler()
+    else:
+        try:
+            os.makedirs("logs", exist_ok=True)
+            handler = logging.FileHandler("logs/ai_engine.log")
+        except Exception:
+            handler = logging.StreamHandler()
+    fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s")
+    handler.setFormatter(fmt)
+    logger.addHandler(handler)
 
 app = FastAPI(title="AI Study Planner – FastAPI v2", version="0.2.0")
 
