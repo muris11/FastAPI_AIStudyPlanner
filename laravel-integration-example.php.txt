@@ -1,0 +1,161 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
+
+class StudyPlannerController extends Controller
+{
+    private $apiUrl;
+    private $apiToken = 'aiplanner_110205';
+
+    public function __construct()
+    {
+        // Ganti dengan URL Render setelah deploy
+        $this->apiUrl = env('AI_PLANNER_API_URL', 'https://your-app-name.onrender.com');
+    }
+
+    /**
+     * Score task priorities
+     */
+    public function scoreTasks(Request $request)
+    {
+        $request->validate([
+            'tasks' => 'required|array',
+            'tasks.*.id' => 'required|integer',
+            'tasks.*.due_at' => 'nullable|date',
+            'tasks.*.weight_pct' => 'nullable|integer|min:0|max:100',
+            'tasks.*.difficulty' => 'nullable|integer|min:1|max:5',
+            'tasks.*.competency_self' => 'nullable|integer|min:1|max:5',
+            'tasks.*.estimated_effort_hours' => 'nullable|numeric|min:0',
+        ]);
+
+        try {
+            $response = Http::withHeaders([
+                'X-AI-TOKEN' => $this->apiToken,
+                'Content-Type' => 'application/json'
+            ])->post($this->apiUrl . '/plan/score', [
+                'timezone' => 'Asia/Jakarta',
+                'tasks' => $request->tasks,
+                'now' => now()->toISOString()
+            ]);
+
+            if ($response->successful()) {
+                return response()->json($response->json());
+            }
+
+            return response()->json([
+                'error' => 'API request failed',
+                'status' => $response->status()
+            ], $response->status());
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'error' => 'Connection failed',
+                'message' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Generate study schedule
+     */
+    public function generateSchedule(Request $request)
+    {
+        $request->validate([
+            'tasks' => 'required|array',
+            'free_slots' => 'required|array',
+            'chunk_minutes' => 'nullable|integer|min:15|max:120',
+            'break_minutes' => 'nullable|integer|min:5|max:30',
+            'max_blocks_per_day' => 'nullable|integer|min:1|max:8',
+        ]);
+
+        try {
+            $response = Http::withHeaders([
+                'X-AI-TOKEN' => $this->apiToken,
+                'Content-Type' => 'application/json'
+            ])->post($this->apiUrl . '/plan/schedule', [
+                'timezone' => 'Asia/Jakarta',
+                'tasks' => $request->tasks,
+                'free_slots' => $request->free_slots,
+                'chunk_minutes' => $request->chunk_minutes ?? 45,
+                'break_minutes' => $request->break_minutes ?? 10,
+                'max_blocks_per_day' => $request->max_blocks_per_day ?? 4,
+            ]);
+
+            if ($response->successful()) {
+                return response()->json($response->json());
+            }
+
+            return response()->json([
+                'error' => 'API request failed',
+                'status' => $response->status()
+            ], $response->status());
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'error' => 'Connection failed',
+                'message' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Generate coaching plan
+     */
+    public function generateCoach(Request $request)
+    {
+        $request->validate([
+            'id' => 'required|integer',
+            'due_at' => 'nullable|date',
+            'weight_pct' => 'nullable|integer|min:0|max:100',
+            'difficulty' => 'nullable|integer|min:1|max:5',
+            'competency_self' => 'nullable|integer|min:1|max:5',
+            'estimated_effort_hours' => 'nullable|numeric|min:0',
+        ]);
+
+        try {
+            $response = Http::withHeaders([
+                'X-AI-TOKEN' => $this->apiToken,
+                'Content-Type' => 'application/json'
+            ])->post($this->apiUrl . '/plan/coach', $request->all());
+
+            if ($response->successful()) {
+                return response()->json($response->json());
+            }
+
+            return response()->json([
+                'error' => 'API request failed',
+                'status' => $response->status()
+            ], $response->status());
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'error' => 'Connection failed',
+                'message' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Health check
+     */
+    public function healthCheck()
+    {
+        try {
+            $response = Http::get($this->apiUrl . '/health');
+
+            return response()->json([
+                'api_status' => $response->successful() ? 'healthy' : 'unhealthy',
+                'api_response' => $response->json()
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'api_status' => 'unreachable',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+}
